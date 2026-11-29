@@ -8,6 +8,15 @@ Versions and dates above this section are from upstream and are preserved
 for historical context.
 
 ### Added
+* `nova helm-inventory`: prints the installed Helm releases as JSON metadata
+  (chart name, version, appVersion, kubeVersion, home, sources, deprecated
+  flag, selected annotations, dependencies, images) without any chart
+  repository lookup. Reads release Secrets (latest revision of each release,
+  whatever its status) and falls back to object labels, including Jobs, only
+  when Secrets cannot be listed. Umbrella releases are kept in labels mode with
+  every chart label they carry and no guessed parent. Never prints release
+  values, the rendered manifest, templates or Secret data; credentials and
+  query strings are stripped from URLs (`pkg/helm/inventory.go`).
 * `--release-source labels` on `nova find`: discovers installed Helm releases
   from the `helm.sh/chart` / `chart` labels and `meta.helm.sh/release-*`
   annotations on deployments, statefulsets, daemonsets, cronjobs, services and

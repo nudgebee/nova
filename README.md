@@ -28,6 +28,7 @@ For the original feature documentation see the
 | Output | `VersionInfo` now includes a `Date` field — `FirstDeployed` for the installed version, `Created` for the latest version. |
 | Discovery | New `pkg/helm/helm_repo_exporter.go` calls ArtifactHub's `/helm-exporter` API and (with `FindHelmRepoMatch` in `pkg/helm/findscore.go`) attaches the source repo URL to each release. Optional file cache via `ARTIFACT_HELM_REPO_HUB_CACHE_FILE`. |
 | Discovery | `nova find --release-source labels` reads installed releases from the `helm.sh/chart` (or older `chart`) label and `meta.helm.sh/release-*` annotations on workloads, cronjobs, services and configmaps, so it needs no access to Secrets. It cannot see CRD-only charts or the parent of an umbrella chart (those releases are skipped), and it only matches Artifact Hub packages that published the installed version. The default, `--release-source secrets`, is unchanged. |
+| CLI | New `nova helm-inventory` prints the installed Helm releases as JSON metadata (chart name, version, appVersion, kubeVersion, home, sources, deprecated flag, selected annotations, dependencies, images) with no chart-repository lookups. It reads release Secrets, keeping the latest revision of each release whatever its status, and falls back to object labels when Secrets cannot be listed. In labels mode an umbrella release is kept, listing every chart label it carries, and no parent chart is guessed; releases made only of hook Jobs or custom resources are not visible there. It never prints release values, the rendered manifest, chart templates or Secret data, and strips credentials and query strings from URLs. |
 | CLI | Removed the upstream "Want more? Automate Nova for free with Fairwinds Insights!" message that was printed after every command. |
 | Build | Multi-stage `Dockerfile` that builds `nova` from source instead of copying a pre-built binary. |
 | CI | GitHub Actions workflows that build a multi-arch image and push to Nudgebee's container registry. |
@@ -70,6 +71,9 @@ nova find --format json
 # Read releases from object labels instead of Helm's release Secrets
 # (for service accounts that may not list Secrets)
 nova find --release-source labels
+
+# List installed releases as JSON metadata, without looking up chart repositories
+nova helm-inventory
 ```
 
 Run `nova --help` for the full command surface.

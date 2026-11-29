@@ -16,6 +16,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -29,11 +30,13 @@ import (
 
 	"github.com/fairwindsops/nova/pkg/containers"
 	nova_helm "github.com/fairwindsops/nova/pkg/helm"
+	"github.com/fairwindsops/nova/pkg/kube"
 	"github.com/fairwindsops/nova/pkg/output"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/klog/v2"
 )
 
@@ -48,6 +51,7 @@ func init() {
 	rootCmd.AddCommand(
 		findCmd,
 		genConfigCmd,
+		helmInventoryCmd,
 	)
 
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "Config file to use. If empty, flags will be used instead")
@@ -305,6 +309,44 @@ var findCmd = &cobra.Command{
 			}
 		} else {
 			output.Print(format, viper.GetBool("wide"), viper.GetBool("show-old"))
+		}
+	},
+}
+
+// helmInventoryCmd lists the installed Helm releases as JSON metadata, with no
+// network calls and no chart-repository lookups: it reads release Secrets when
+// it may list them, and falls back to object labels when that is forbidden.
+// It never prints release values, the rendered manifest, chart templates or
+// Secret data. Errors are printed as {"error": ..., "stage": ...} and the
+// command exits 0, so the caller reads the outcome from the output.
+var helmInventoryCmd = &cobra.Command{
+	Use:   "helm-inventory",
+	Short: "List installed Helm releases as JSON metadata.",
+	Long:  "List the Helm releases installed in the cluster with their chart metadata, dependencies and images, from release Secrets or, when those cannot be listed, from object labels. Makes no network calls besides the Kubernetes API.",
+	Run: func(cmd *cobra.Command, args []string) {
+		enc := json.NewEncoder(os.Stdout)
+		fail := func(stage string, err error) {
+			_ = enc.Encode(map[string]string{"error": err.Error(), "stage": stage})
+		}
+		// A clientset only: no dynamic client or discovery, which this
+		// command does not need and which would exit the process on error.
+		cfg, err := kube.GetConfig(viper.GetString("context"), viper.GetString("kubeconfig"))
+		if err != nil {
+			fail("config", err)
+			return
+		}
+		client, err := kubernetes.NewForConfig(cfg)
+		if err != nil {
+			fail("config", err)
+			return
+		}
+		inv, err := nova_helm.CollectInventory(context.Background(), client, viper.GetString("namespace"))
+		if err != nil {
+			fail("collect", err)
+			return
+		}
+		if err := enc.Encode(inv); err != nil {
+			fmt.Fprintf(os.Stderr, "encode inventory: %v\n", err)
 		}
 	},
 }
