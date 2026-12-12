@@ -44,3 +44,5 @@ jobs:
           tags: ghcr.io/nudgebee/nova:${{ steps.tag.outputs.value }}
           build-args: |
             BUILDKIT_INLINE_CACHE=1
+            IMAGE_VERSION=${{ steps.tag.outputs.value }}
+            IMAGE_RELEASE=${{ github.run_number }}

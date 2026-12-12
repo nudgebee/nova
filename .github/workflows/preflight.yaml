@@ -1,0 +1,72 @@
+name: Red Hat preflight
+
+# Runs Red Hat's certification checks on the image of every pull request. Nothing
+# is sent to Red Hat or pushed to a public registry.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+env:
+  PREFLIGHT_VERSION: "1.23.0"
+  PREFLIGHT_SHA256: "f90880b27b586529acab8b950b65bd2793557e4a679672cfc2376b9aeaeee138"
+  IMAGE: localhost:5000/nova:ci
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      registry:
+        image: registry:2
+        ports:
+          - 5000:5000
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # host networking lets buildx push to the local registry
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: network=host
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}
+
+      - name: Install preflight
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/preflight" \
+            "https://github.com/redhat-openshift-ecosystem/openshift-preflight/releases/download/${PREFLIGHT_VERSION}/preflight-linux-amd64"
+          echo "${PREFLIGHT_SHA256}  $RUNNER_TEMP/preflight" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/preflight"
+
+      - name: Preflight
+        run: |
+          set -uo pipefail
+          rc=0
+          for arch in amd64 arm64; do
+            out="$RUNNER_TEMP/preflight-$arch"
+            echo "::group::$arch"
+            "$RUNNER_TEMP/preflight" check container "$IMAGE" --insecure --platform "$arch" \
+              --artifacts "$out" --logfile "$out.log" 2>&1 | tee "$out.txt"
+            echo "::endgroup::"
+            # preflight exits 0 when a check fails, so read its verdict.
+            if grep -q 'Preflight result: PASSED' "$out.txt"; then
+              echo "$arch: passed" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::preflight failed on $arch"
+              rc=1
+            fi
+          done
+          exit $rc
