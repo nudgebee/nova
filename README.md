@@ -52,7 +52,7 @@ make build
 
 ```sh
 docker build -t nova:dev .
-docker run --rm -v ~/.kube:/root/.kube nova:dev find --wide
+docker run --rm -u "$(id -u):0" -v ~/.kube:/home/nonroot/.kube nova:dev ./nova find --wide
 ```
 
 ## Usage
