@@ -1,6 +1,6 @@
 # The build stage always runs on the builder's own architecture and Go cross-compiles for
 # the target, and the final stage has no RUN, so multi-arch builds need no emulation.
-FROM --platform=$BUILDPLATFORM golang:1.27.0-alpine AS build-stage
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build-stage
 
 ARG TARGETOS TARGETARCH
 
